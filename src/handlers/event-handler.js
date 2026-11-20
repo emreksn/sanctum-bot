@@ -15,9 +15,9 @@ function loadEvents(client) {
     }
 
     if (event.once) {
-      client.once(event.name, (...args) => event.execute(...args));
+      client.once(event.name, (...args) => Promise.resolve(event.execute(...args)).catch(error => console.error(`[events] ${event.name}: ${error.message}`)));
     } else {
-      client.on(event.name, (...args) => event.execute(...args));
+      client.on(event.name, (...args) => Promise.resolve(event.execute(...args)).catch(error => console.error(`[events] ${event.name}: ${error.message}`)));
     }
   }
 }

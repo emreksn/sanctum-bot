@@ -1,87 +1,54 @@
-# Sanctum Leaderboard Bot
+# Sanctum Discord worker
 
-`discord.js` v14 ile hazırlanmış kalıcı liderlik tablosu ve hedef botu.
+Sanctum web sitesiyle aynı API'yi kullanan discord.js worker. Görev kuralları, puanlar, katılımcı onayı, yönetici yetkileri ve kalıcı pano ayarları ortak backend'dedir. Bot JSON verisi okumaz/yazmaz ve açılışta ligi sıfırlamaz.
 
 ## Kurulum
 
-1. `.env.example` dosyasından `.env` oluştur.
-2. `DISCORD_TOKEN` ve `DISCORD_CLIENT_ID` değerlerini doldur.
-3. Slash komutlarını kaydet:
+Node 24 gerekir. `npm ci` çalıştır, `.env.example` üzerinden `.env` oluştur:
 
-```bash
-npm run deploy
-```
+- `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`: Discord uygulaması.
+- `DISCORD_GUILD_ID`: İzin verilen tek Sanctum sunucusu.
+- `BACKEND_URL`: Ortak API adresi; Compose içinde `http://sanctum-backend:3000`.
+- `SERVICE_TOKEN`: Backend ile aynı, en az 32 rastgele karakter.
+- `SITE_URL`: HTTPS web sitesi adresi.
 
-4. Botu başlat:
-
-```bash
-npm start
-```
-
-## Liderlik tablosu
-
-Sunucu yöneticisi `/hedef-skor` komutunu takip panosunun bulunacağı kanalda bir kez çalıştırır. Bot görevlerin durumunu ve liderlik tablosunu birlikte gösteren tek bir embed mesajı oluşturur ve sabitler. Görev veya puan değiştiğinde iki bölüm de aynı mesaj üzerinde otomatik güncellenir. Komut tekrar çalıştırılırsa yeni mesaj göndermek yerine mevcut mesaja özel bir bağlantı döndürür.
-
-Tabloyu daha sonra başka bir kanala taşımak için `/hedef-skor kanal:#yeni-kanal` kullanılır. Bot yeni mesajı oluşturup sabitledikten sonra eski mesajı kaldırır.
-
-Tablo şu işlemlerden sonra otomatik güncellenir:
-
-- Bir oyuncunun `/katıl` ile liderliğe katılması
-- Bir hedefin tamamlanması veya geri alınması
-- Tamamlanmış bir hedefin puanının değiştirilmesi
-- Bir hedefin silinmesi
-- Botun yeniden başlatılması ve günlük kontrol
-
-Mesaj silinirse bir sonraki güncellemede aynı kanalda yeniden oluşturulur. Kanal silinirse bir yönetici `/hedef-skor` komutunu yeni kanalda çalıştırarak tabloyu yeniden oluşturabilir.
-
-Botun hedef kanalda Mesajları Görüntüle, Mesaj Gönder, Bağlantı Yerleştir ve Mesajları Yönet izinlerine ihtiyacı vardır.
+Sürümün slash komutlarını bir kez `npm run deploy` ile kaydet. Ardından `npm start`. Container her açılışta komut kaydı yapmaz. Sunucu yöneticisi olmak otomatik Sanctum uygulama yöneticiliği sağlamaz; bu yetki backend veritabanındaki Discord ID kaydından gelir.
 
 ## Komutlar
 
 ```text
-/hedef-skor
 /katıl
 /hedefler
-/hedef-ekle ad:"İlk divine orb düşürme" puan:5
-/hedef-tamamla sira:1 kisi:@kullanici
-/hedef-geri-al sira:1
-/hedef-duzenle sira:1 alan:name yeni_ad:"Yeni hedef adı"
+/hedef-tamamla sira:1 [kisi:@yarışmacı]
+/hedef-geri-al sira:1 [kisi:@yarışmacı]
+/hedef-ekle ad:"İlk Divine Orb" puan:5 puanlar:"5,3,1" ad_en:"First Divine Orb"
+/hedef-duzenle sira:1 alan:name yeni_ad:"Yeni başlık"
 /hedef-duzenle sira:1 alan:point yeni_puan:10
+/hedef-duzenle sira:1 alan:rewards yeni_puanlar:"8,5,2"
 /hedef-sil sira:1
+/hedef-skor [kanal:#pano]
 ```
 
-`/katıl`, 0 puanlı bir oyuncuyu da liderlik tablosuna ekler. Puan kazanan oyuncular katıl komutunu kullanmamış olsalar bile tabloda görünür.
+`/katıl` web admin paneline onay isteği gönderir. Onaylı yarışmacılar varsayılan olarak kendileri, isteğe bağlı olarak başka onaylı yarışmacılar adına görev tamamlayabilir. Tekrarlı bir görevde birden fazla tamamlama varsa geri alınacak kayıt tarih/puan seçicisinden belirlenir. Geri alma, sonraki ödülleri yukarı taşır.
 
-Yeni lig 4 Eylül 2026 saat 22:00'de (GMT+2) başlar. Önceki ligin hedefleri, katılımcıları ve puanları ilk açılışta bir kez sıfırlanır. Eski Big Daddy ve Lil Slut rolleri Discord sunucusundan silinir; yeni sistem herhangi bir puan rolü vermez.
+Görev ekleme/düzenleme/silme yalnızca Sanctum uygulama yöneticilerine açıktır. Puan değişimi ve silme, önizleme ve onay gerektirir. Ayrıntılı tekrar sınırları, kişisel/ortak ödüller ve iki dilde açıklamalar web admin panelinden ayarlanır. Basit Discord görev oluşturma, kişi başına bir tamamlama ile başlar.
 
-Yeni lig challenge listesi `src/config/yeni-lig-hedefleri.json` dosyasında tutulur ve ilgili deployment'ın ilk açılışında sunucular için otomatik oluşturulur.
+`/hedef-skor`, görev ve liderlik panosunu oluşturur veya taşır. Bot hedef kanalda Kanalı Görüntüle, Mesaj Gönder, Bağlantı Yerleştir ve Mesajları Yönet izinlerine ihtiyaç duyar. Web/Discord değişiklikleri SSE ile panoya yansır; hatalar gecikmeli yeniden denenir. API erişilemiyorsa yerel veri kullanılmaz; kullanıcı tekrar denenebilir bir hata görür.
 
-## Docker
+## Docker / Dokploy
 
-Bu bot bir worker process olarak çalışır ve port açmaz. Kalıcı liderlik, hedef ve rol kayıtlarının deployment sonrasında korunması için Dokploy üzerinde `/app/data` dizinine volume bağla.
-
-Container açılışında slash komutları üç kez kaydetmeyi dener. Discord REST geçici olarak erişilemezse kayıt hatası loglanır fakat bot yine de başlatılır.
-
-Discord Gateway bağlantısı geçici bir ağ hatasıyla kurulamazsa bot 5 saniyeden başlayan ve en fazla 60 saniyeye çıkan aralıklarla otomatik olarak tekrar bağlanmayı dener. Container DNS çözümlemesi olası IPv6 rota sorunlarına karşı IPv4 öncelikli çalışır.
-
-Slash komut kaydı üç denemeden sonra hâlâ başarısızsa deployment loglarına otomatik ve güvenli bir ağ teşhisi yazılır. Bu teşhis genel HTTPS, Discord public API, bot token doğrulaması ve client ID eşleşmesini kontrol eder; token değerini hiçbir zaman loglamaz.
-
-```bash
+```text
 docker build -t sanctum-bot .
 docker run --env-file .env sanctum-bot
 ```
 
-## Yapı
+Bot port açmaz ve veri volume'ü gerektirmez. Sağlık kontrolü Discord hazır durumunu izler; kapanışta SSE ve Gateway bağlantıları kapatılır. Ortak backend'in `/data` volume'ünü yalnızca backend bağlar. Her repo kendi `compose.yaml` dosyasıyla ayrı bir Dokploy Compose uygulaması olarak çalışır. Ortak `sanctum` ağı backend için `sanctum-backend` DNS adını sağlar.
 
-```text
-src/
-  commands/       Liderlik ve hedef slash komutları
-  config/         Ortam ayarları
-  events/         Discord olayları
-  handlers/       Komut ve olay yükleyicileri
-  services/       Liderlik, hedef, katılımcı ve rol servisleri
-  index.js        Bot giriş noktası
-scripts/
-  deploy-commands.js
-data/             Kalıcı çalışma verileri
-```
+Eski JSON worker'ını bu sürümü başlatmadan önce durdur. Eski `data/` dosyaları yerinde bırakılır, kullanılmaz ve Docker build context'ine dahil edilmez. Yeni sezon görevleri backend'de boş başlar.
+
+## Doğrulama
+
+Backend repo'sunda `npm run build` ardından `node scripts/test-bot.mjs /absolute/path/to/sanctum-bot` komutunu çalıştır. Testler sahte Discord mesajları ve geçici API kullanır; gerçek Discord'a giriş yapmaz.
+
+Dağıtım: https://github.com/emreksn/sanctum-site/blob/main/docs/deployment.md
+Dokploy'da bu repo için ayrı bir Compose uygulaması oluştur ve kökteki compose.yaml dosyasını kullan. Makinede sanctum ağını bir kez oluştur. Komut kaydı container terminalinde node scripts/deploy-commands.js ile yapılır.

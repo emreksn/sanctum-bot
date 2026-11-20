@@ -38,6 +38,10 @@ if (missingEnv.length > 0) {
 const config = {
   discordToken: process.env.DISCORD_TOKEN,
   discordClientId: process.env.DISCORD_CLIENT_ID,
+  backendUrl: (process.env.BACKEND_URL || '').replace(/\/$/, ''),
+  serviceToken: process.env.SERVICE_TOKEN,
+  guildId: process.env.DISCORD_GUILD_ID,
+  siteUrl: process.env.SITE_URL,
 };
 
 module.exports = { config };

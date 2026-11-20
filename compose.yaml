@@ -1,0 +1,20 @@
+services:
+  bot:
+    build: .
+    restart: unless-stopped
+    environment:
+      DISCORD_TOKEN: ${DISCORD_TOKEN:?Set bot token}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?Set client ID}
+      DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:?Set server ID}
+      BACKEND_URL: ${BACKEND_URL:-http://sanctum-backend:3000}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?Set shared random service token}
+      SITE_URL: ${SITE_URL:?Set public frontend HTTPS origin}
+    networks: [sanctum]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    cpus: 0.5
+    stop_grace_period: 15s
+networks:
+  sanctum:
+    name: sanctum
+    external: true
