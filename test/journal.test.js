@@ -22,7 +22,8 @@ test('/hedefler replies once with the full board and no page controls', async t 
   });
   assert.equal(replies.length, 1);
   assert.deepEqual(replies[0].components, []);
-  assert.match(replies[0].embeds[1].toJSON().description, /1\.500 puan/);
+  assert.equal(replies[0].embeds.length, 1);
+  assert.match(replies[0].embeds[0].toJSON().fields[0].value, /1\.500 puan/);
 });
 
 test('a rejected service token renders an explicit private error', async t => {

@@ -21,6 +21,7 @@ test('/tablo pins one board, updates in place and repins a deleted board on the 
   let sends = 0;
   let pins = 0;
   let edits = 0;
+  let cleared = 0;
   let message;
   let payload;
   const channel = {
@@ -52,7 +53,8 @@ test('/tablo pins one board, updates in place and repins a deleted board on the 
     user: { id: '222222222222222222', username: 'Exile' },
     guildId: '999999999999999999', client, channel, options: { getChannel: () => null },
     async deferReply() {},
-    async editReply(reply) { assert.match(reply, /Canlı lig tablosunu aç/); },
+    async editReply() { assert.fail('A successful board update must not send a confirmation'); },
+    async deleteReply() { cleared++; },
   };
 
   await commands.get('tablo').execute(interaction);
@@ -63,7 +65,8 @@ test('/tablo pins one board, updates in place and repins a deleted board on the 
   snapshot.leaderboard.push({ id: interaction.user.id, points: 6, status: 'approved' });
   await Promise.all([commands.get('tablo').execute(interaction), updateBoard(client)]);
   assert.deepEqual([sends, edits, pins, stored.messageId], [1, 2, 1, '1']);
-  assert.match(payload.embeds[1].toJSON().description, /\*\*6 puan\*\*/);
+  assert.match(payload.embeds[0].toJSON().fields[0].value, /\*\*6 puan\*\*/);
+  assert.equal(cleared, 2);
 
   message = undefined;
   await updateBoard(client);
@@ -81,13 +84,13 @@ test('closed and open quests show the players who completed them in the same mes
     quests, leaderboard: [],
     completions: [{ questId: '0', userId: first }, { questId: '60', userId: second }, { questId: '60', userId: second }],
   });
-  const cards = payload.embeds.map(embed => embed.toJSON());
-  const finished = cards.find(card => card.title === '🟢 Biten görevler');
-  const open = cards.find(card => card.title === '🟡 Açık görevler');
-  assert.notEqual(finished.color, open.color);
-  assert.ok(finished.description.includes(`Görev 1 · **5p** · <@${first}>`));
-  assert.ok(open.description.includes(`Görev 61 · **5p** · <@${second}> ×2`));
-  assert.equal(open.description.split('\n').length, 60);
+  assert.equal(payload.embeds.length, 1);
+  const fields = payload.embeds[0].toJSON().fields;
+  const finished = fields.find(field => field.name === '🟢 Biten görevler');
+  assert.ok(finished.value.includes(`Görev 1 · **5p** · <@${first}>`));
+  const open = fields.slice(fields.findIndex(field => field.name === '🟡 Açık görevler')).map(field => field.value).join('\n');
+  assert.ok(open.includes(`Görev 61 · **5p** · <@${second}> ×2`));
+  assert.equal(open.split('\n').length, 60);
   assert.deepEqual(payload.allowedMentions.parse, []);
   assert.deepEqual(payload.components, []);
   assert.deepEqual(payload.files, []);
@@ -104,7 +107,9 @@ test('a large league retains a complete report in the same message within Discor
   assert.match(cards[0].description, /Tam liste mesaj ekinde/);
   assert.equal(payload.files.length, 1);
   assert.match(payload.files[0].attachment.toString(), /61\. Uzun görev 61.*Ece/);
-  assert.ok(cards.every(card => card.description.length <= 4096));
+  assert.equal(cards.length, 1);
+  assert.ok(cards[0].fields.every(field => field.value.length <= 1024));
   assert.ok(cards.reduce((sum, card) =>
-    sum + card.title.length + card.description.length + (card.footer?.text.length ?? 0) + (card.author?.name.length ?? 0), 0) <= 6000);
+    sum + card.title.length + card.description.length + (card.footer?.text.length ?? 0) + (card.author?.name.length ?? 0)
+    + card.fields.reduce((length, field) => length + field.name.length + field.value.length, 0), 0) <= 6000);
 });

@@ -18,7 +18,7 @@ function boardMessage(state) {
 
   const names = new Map(state.leaderboard.map(player => [player.id, player.name]));
   const ranking = {
-    title: 'Sıralama', color: 0xbda36f, empty: 'Henüz yarışmacı yok.',
+    title: 'Sıralama', empty: 'Henüz yarışmacı yok.',
     rows: state.leaderboard.map((player, index) => {
       const score = `${number.format(player.points)} puan${player.status === 'approved' ? '' : ' · Aktif değil'}`;
       return {
@@ -28,8 +28,8 @@ function boardMessage(state) {
       };
     }),
   };
-  const finished = { title: '🟢 Biten görevler', color: 0x5ba782, empty: 'Henüz kapanan görev yok.', rows: [] };
-  const open = { title: '🟡 Açık görevler', color: 0xc9a45a, empty: 'Açık görev yok.', rows: [] };
+  const finished = { title: '🟢 Biten görevler', empty: 'Henüz kapanan görev yok.', rows: [] };
+  const open = { title: '🟡 Açık görevler', empty: 'Açık görev yok.', rows: [] };
 
   for (const [index, quest] of state.quests.entries()) {
     const progress = claims.get(quest.id);
@@ -63,12 +63,13 @@ function boardMessage(state) {
   const baseLength = sections.reduce((total, section) =>
     total + section.rows.reduce((length, row) => length + row.text.length + 1, 0), 0);
   let mentionRoom = Math.max(0, room - baseLength);
-  const embeds = [header];
   let overflow = false;
 
   for (const section of sections) {
+    let name = section.title;
     function add(description) {
-      embeds.push(new EmbedBuilder().setColor(section.color).setTitle(section.title).setDescription(description));
+      header.addFields({ name, value: description });
+      name = '\u200b';
     }
     let part = '';
     for (const row of section.rows) {
@@ -76,11 +77,11 @@ function boardMessage(state) {
       let line = row.text;
       for (const [index, tag] of row.mentions.entries()) {
         const next = (index === 0 ? ' · ' : ' ') + tag;
-        if (next.length > mentionRoom || line.length + next.length > 3800) { overflow = true; break; }
+        if (next.length > mentionRoom || line.length + next.length > 1024) { overflow = true; break; }
         line += next;
         mentionRoom -= next.length;
       }
-      if (part.length + line.length + 1 > 3900) { add(part); part = ''; }
+      if (part && part.length + line.length + 1 > 1024) { add(part); part = ''; }
       part += part ? `\n${line}` : line;
       room -= line.length + 1;
     }
@@ -95,7 +96,7 @@ function boardMessage(state) {
       `${section.title}\n${section.rows.map(row => row.full).join('\n') || section.empty}`)].join('\n\n');
     files.push({ attachment: Buffer.from(report), name: 'sanctum-tablo.txt' });
   }
-  return { content: null, embeds, components: [], attachments: [], files, allowedMentions: { parse: [] } };
+  return { content: null, embeds: [header], components: [], attachments: [], files, allowedMentions: { parse: [] } };
 }
 
 module.exports = { boardMessage };

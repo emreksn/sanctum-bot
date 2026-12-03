@@ -121,8 +121,8 @@ for (const name of ['tablo', 'hedef-skor']) {
     .addChannelOption(o => o.setName('kanal').setDescription('Tablonun sabitleneceği kanal.').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)), async i => {
     await adminState(i);
     const channel = i.options.getChannel('kanal') || i.channel;
-    const result = await updateBoard(i.client, channel);
-    await i.editReply(`[Canlı lig tablosunu aç](${result.url})`);
+    await updateBoard(i.client, channel);
+    await i.deleteReply().catch(error => console.warn('[tablo] Could not clear deferred reply', error.code ?? error.message));
   });
 }
 module.exports = commands;
