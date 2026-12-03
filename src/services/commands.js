@@ -116,10 +116,13 @@ add(position(base('hedef-sil', 'Bir görevi ve bu görevden kazanılan puanları
   const preview = await request(`/admin/quests/${q.id}/preview`, {interaction:i,method:'POST',body:{quest:null}});
   await confirmEdit(i,preview,() => request(`/admin/quests/${q.id}`,{interaction:i,method:'DELETE',body:{revision:preview.revision}}),'Görev ve ilgili puanlar silindi.');
 });
-add(base('hedef-skor','Sabit görev ve liderlik panosunu oluşturur veya taşır.')
-  .addChannelOption(o => o.setName('kanal').setDescription('Pano kanalı.').addChannelTypes(ChannelType.GuildText,ChannelType.GuildAnnouncement)), async i => {
-  await adminState(i); const channel = i.options.getChannel('kanal') || i.channel;
-  const result = await updateBoard(i.client,channel);
-  await i.editReply(`Canlı takip panosu: ${result.url}`);
-});
+for (const name of ['tablo', 'hedef-skor']) {
+  add(base(name, 'Canlı lig tablosunu kanala sabitler veya taşır.')
+    .addChannelOption(o => o.setName('kanal').setDescription('Tablonun sabitleneceği kanal.').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)), async i => {
+    await adminState(i);
+    const channel = i.options.getChannel('kanal') || i.channel;
+    const result = await updateBoard(i.client, channel);
+    await i.editReply(`[Canlı lig tablosunu aç](${result.url})`);
+  });
+}
 module.exports = commands;

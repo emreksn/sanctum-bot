@@ -1,34 +1,59 @@
-const { EmbedBuilder } = require('discord.js');
+const { EmbedBuilder, escapeMarkdown } = require('discord.js');
 const { EventSource } = require('eventsource');
 const { config } = require('../config/env');
 const { request } = require('./backend');
 let queue = Promise.resolve();
+const number = new Intl.NumberFormat('tr-TR');
+
 function embeds(state) {
-  const lines = ['**Görevler**', ...state.quests.map((q,n) => {
-    const count = state.completions.filter(c => c.questId === q.id).length;
-    const remaining = Math.min(q.totalLimit ?? Infinity,q.rewardMode === 'tiers' && q.rewardScope === 'shared' ? q.tiers.length : Infinity)-count;
-    return `${n+1}. ${remaining <= 0 ? '✅' : '◇'} ${q.title.tr} — **${q.rewardMode === 'fixed' ? q.points : q.tiers.join('/')}p** · ${count} tamamlama`;
-  }), '', '**Liderlik Tablosu**',...state.leaderboard.map((p,n) => `${n+1}. <@${p.id}> — **${p.points} puan**${p.status === 'approved' ? '' : ' (aktif değil)'}`)];
-  if (!state.quests.length) lines.splice(1,0,'Yeni sezon görevleri henüz eklenmedi.');
-  const parts = []; let part = ''; let used = 0;
-  for (const line of lines) {
-    if (used + line.length > 5300) { part += '\n… Tam liste web sitesinde.'; break; }
-    if (part.length + line.length > 3800) { parts.push(part); part = ''; }
-    part += `${part ? '\n' : ''}${line}`; used += line.length + 1;
+  const leaders = state.leaderboard.slice(0, 12);
+  const ranks = leaders.map((player, index) =>
+    `**${index + 1}.** <@${player.id}> · **${number.format(player.points)} puan**${player.status === 'approved' ? '' : ' · Aktif değil'}`
+  );
+  if (!ranks.length) ranks.push('Henüz sıralamaya giren yarışmacı yok.');
+  if (state.leaderboard.length > leaders.length) {
+    ranks.push(`… ${number.format(state.leaderboard.length - leaders.length)} yarışmacı daha`);
   }
-  if (part) parts.push(part);
-  return parts.map((description,n) => {
-    const e = new EmbedBuilder().setColor(0xbda36f).setDescription(description);
-    if (!n) { e.setTitle('Sanctum Lig Defteri').setFooter({text:'Web sitesi ve Discord ile birlikte güncellenir'}).setTimestamp(); if(config.siteUrl) e.setURL(config.siteUrl); }
-    return e;
-  });
+  const summary = [
+    `${number.format(state.quests.length)} görev`,
+    `${number.format(state.completions.length)} tamamlama`,
+  ];
+  if (config.siteUrl) summary.push(`[Web sitesi](${config.siteUrl})`);
+  const scoreboard = new EmbedBuilder().setColor(0xbda36f)
+    .setAuthor({ name: state.leagueName || 'Sanctum' })
+    .setTitle('Canlı liderlik tablosu')
+    .setDescription(`${ranks.join('\n')}\n\n${summary.join(' · ')}`)
+    .setFooter({ text: 'Son güncelleme' }).setTimestamp();
+
+  const counts = new Map();
+  for (const { questId } of state.completions) counts.set(questId, (counts.get(questId) ?? 0) + 1);
+  const quests = [];
+  let length = 0;
+  for (const [index, quest] of state.quests.entries()) {
+    const limit = Math.min(quest.totalLimit ?? Infinity,
+      quest.rewardMode === 'tiers' && quest.rewardScope === 'shared' ? quest.tiers.length : Infinity);
+    const closed = (counts.get(quest.id) ?? 0) >= limit;
+    const title = escapeMarkdown(quest.title.tr.replace(/\s+/g, ' ').trim());
+    const points = quest.rewardMode === 'fixed' ? number.format(quest.points)
+      : quest.tiers.slice(0, 5).map(points => number.format(points)).join('/') + (quest.tiers.length > 5 ? '/…' : '');
+    const line = `${index + 1}. ${title} · **${points}p**${closed ? ' · Kapandı' : ''}`;
+    if (length + line.length + 1 > 3800) {
+      quests.push('… Tam görev listesi için `/hedefler`.');
+      break;
+    }
+    quests.push(line);
+    length += line.length + 1;
+  }
+  const questList = new EmbedBuilder().setColor(0x71644a).setTitle('Görevler')
+    .setDescription(quests.join('\n') || 'Bu ligde henüz görev yok.');
+  return [scoreboard, questList];
 }
 function updateBoard(client, target = null) {
   const next = queue.catch(() => {}).then(async () => {
     const old = await request('/internal/board');
     if (!old && !target) return null;
     const channel = target || await client.channels.fetch(old.channelId);
-    if (!channel?.isTextBased() || !channel.messages || typeof channel.send !== 'function') throw new Error('Pano kanalı bulunamadı. /hedef-skor ile yeni kanal seç.');
+    if (!channel?.isTextBased() || !channel.messages || typeof channel.send !== 'function') throw new Error('Pano kanalı bulunamadı. /tablo ile yeni kanal seç.');
     const state = await request('/internal/state'); const payload = {content:null,embeds:embeds(state),allowedMentions:{parse:[]}};
     let message;
     if (old?.channelId === channel.id) {
@@ -37,11 +62,10 @@ function updateBoard(client, target = null) {
     }
     if (!message) {
       message = await channel.send(payload);
-      if(target) {
-        try { await message.pin(); }
-        catch(error) { await message.delete().catch(() => {}); throw error; }
+      try {
+        await message.pin();
+        await request('/internal/board',{method:'PUT',body:{channelId:channel.id,messageId:message.id}});
       }
-      try { await request('/internal/board',{method:'PUT',body:{channelId:channel.id,messageId:message.id}}); }
       catch(error) { await message.delete().catch(() => {}); throw error; }
       if(old && old.channelId !== channel.id) {
         const oldChannel = await client.channels.fetch(old.channelId).catch(() => null);

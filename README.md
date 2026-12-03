@@ -26,14 +26,14 @@ Sürümün slash komutlarını bir kez `npm run deploy` ile kaydet. Ardından `n
 /hedef-duzenle sira:1 alan:point yeni_puan:10
 /hedef-duzenle sira:1 alan:rewards yeni_puanlar:"8,5,2"
 /hedef-sil sira:1
-/hedef-skor [kanal:#pano]
+/tablo [kanal:#pano]
 ```
 
 `/katıl` web admin paneline onay isteği gönderir. Onaylı yarışmacılar varsayılan olarak kendileri, isteğe bağlı olarak başka onaylı yarışmacılar adına görev tamamlayabilir. Tekrarlı bir görevde birden fazla tamamlama varsa geri alınacak kayıt tarih/puan seçicisinden belirlenir. Geri alma, sonraki ödülleri yukarı taşır.
 
 Görev ekleme/düzenleme/silme yalnızca Sanctum uygulama yöneticilerine açıktır. Puan değişimi ve silme, önizleme ve onay gerektirir. Ayrıntılı tekrar sınırları, kişisel/ortak ödüller ve iki dilde açıklamalar web admin panelinden ayarlanır. Basit Discord görev oluşturma, kişi başına bir tamamlama ile başlar.
 
-`/hedef-skor`, görev ve liderlik panosunu oluşturur veya taşır. Bot hedef kanalda Kanalı Görüntüle, Mesaj Gönder, Bağlantı Yerleştir ve Mesajları Yönet izinlerine ihtiyaç duyar. Web/Discord değişiklikleri SSE ile panoya yansır; hatalar gecikmeli yeniden denenir. API erişilemiyorsa yerel veri kullanılmaz; kullanıcı tekrar denenebilir bir hata görür.
+`/tablo` tek bir görev ve liderlik mesajını kanala sabitler. Kanal belirtmezsen komutu kullandığın kanalı seçer. Aynı kanalda tekrar çalıştırırsan mevcut mesaj güncellenir. Sitedeki ve Discord'daki görev değişiklikleri aynı mesajı günceller. `/hedef-skor` da aynı komutu çalıştırır. Bot hedef kanalda Kanalı Görüntüle, Mesaj Gönder, Bağlantı Yerleştir ve Mesajları Sabitle izinlerine ihtiyaç duyar.
 
 ## Docker / Dokploy
 
