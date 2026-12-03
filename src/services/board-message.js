@@ -44,7 +44,7 @@ function boardMessage(state) {
     const playersText = players.map(([id, n]) => `${inline(names.get(id) || id)}${count(n)}`).join(', ');
     const status = closed ? '🟢' : '🟡';
     quests.rows.push({
-      text: `${status} ${index + 1}. ${escapeMarkdown(title)} · ${points}p`,
+      text: `${status} ${index + 1}. **${escapeMarkdown(title)}** · ${points}p`,
       full: `${status} ${index + 1}. ${title} · ${points}p${playersText ? ` · ${playersText}` : ''}`,
       mentions,
     });
