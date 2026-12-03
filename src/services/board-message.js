@@ -29,6 +29,7 @@ function boardMessage(state) {
     }),
   };
   const quests = { title: 'Görevler', empty: 'Bu ligde henüz görev yok.', rows: [] };
+  const numberWidth = String(state.quests.length).length;
 
   for (const [index, quest] of state.quests.entries()) {
     const progress = claims.get(quest.id);
@@ -43,9 +44,10 @@ function boardMessage(state) {
     const mentions = players.map(([id, n]) => `<@${id}>${count(n)}`);
     const playersText = players.map(([id, n]) => `${inline(names.get(id) || id)}${count(n)}`).join(', ');
     const status = closed ? '🟢' : '🟡';
+    const position = String(index + 1).padStart(numberWidth, '0');
     quests.rows.push({
-      text: `${status} ${index + 1}. **${escapeMarkdown(title)}** · ${points}p`,
-      full: `${status} ${index + 1}. ${title} · ${points}p${playersText ? ` · ${playersText}` : ''}`,
+      text: `${status} \`${position}\` ${escapeMarkdown(title)} · ${points}p`,
+      full: `${status} ${position}. ${title} · ${points}p${playersText ? ` · ${playersText}` : ''}`,
       mentions,
     });
   }

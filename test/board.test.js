@@ -90,11 +90,11 @@ test('quest numbers stay in order with inline status colors and completer mentio
   const lines = card.description.split('**Görevler**\n')[1].split('\n');
   assert.equal(lines.length, 61);
   assert.deepEqual(lines.slice(0, 3), [
-    '🟡 1. **Görev 1** · 5p',
-    `🟢 2. **Görev 2** · 5p · <@${first}>`,
-    '🟡 3. **Görev 3** · 5p',
+    '🟡 `01` Görev 1 · 5p',
+    `🟢 \`02\` Görev 2 · 5p · <@${first}>`,
+    '🟡 `03` Görev 3 · 5p',
   ]);
-  assert.equal(lines.at(-1), `🟡 61. **Görev 61** · 5p · <@${second}> ×2`);
+  assert.equal(lines.at(-1), `🟡 \`61\` Görev 61 · 5p · <@${second}> ×2`);
   assert.deepEqual(payload.allowedMentions.parse, []);
   assert.deepEqual(payload.components, []);
   assert.deepEqual(payload.files, []);
