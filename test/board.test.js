@@ -6,7 +6,8 @@ Object.assign(process.env, {
   SERVICE_TOKEN: 't'.repeat(32), BACKEND_URL: 'http://backend.test', SITE_URL: 'https://sanctum.test',
 });
 const { loadCommands } = require('../src/handlers/command-handler');
-const { updateBoard, embeds } = require('../src/services/board');
+const { updateBoard } = require('../src/services/board');
+const { boardMessage } = require('../src/services/board-message');
 
 test('/tablo pins one board, updates in place and repins a deleted board on the next update', async t => {
   const snapshot = { me: { isAdmin: true }, quests: [], completions: [], leaderboard: [] };
@@ -62,23 +63,47 @@ test('/tablo pins one board, updates in place and repins a deleted board on the 
   snapshot.leaderboard.push({ id: interaction.user.id, points: 6, status: 'approved' });
   await Promise.all([commands.get('tablo').execute(interaction), updateBoard(client)]);
   assert.deepEqual([sends, edits, pins, stored.messageId], [1, 2, 1, '1']);
-  assert.match(payload.embeds[0].toJSON().description, /\*\*6 puan\*\*/);
+  assert.match(payload.embeds[1].toJSON().description, /\*\*6 puan\*\*/);
 
   message = undefined;
   await updateBoard(client);
   assert.deepEqual([sends, edits, pins, stored.messageId], [2, 2, 2, '2']);
 });
 
-test('a large league keeps the rankings and quest list within Discord embed limits', () => {
+test('closed and open quests show the players who completed them in the same message', () => {
+  const first = '222222222222222222';
+  const second = '333333333333333333';
   const quests = Array.from({ length: 61 }, (_, index) => ({
-    id: String(index), title: { tr: 'Uzun görev '.repeat(12) }, rewardMode: 'tiers',
+    id: String(index), title: { tr: `Görev ${index + 1}` }, rewardMode: 'fixed', points: 5,
+    totalLimit: index === 0 ? 1 : null,
+  }));
+  const payload = boardMessage({
+    quests, leaderboard: [],
+    completions: [{ questId: '0', userId: first }, { questId: '60', userId: second }, { questId: '60', userId: second }],
+  });
+  const cards = payload.embeds.map(embed => embed.toJSON());
+  const finished = cards.find(card => card.title === '🟢 Biten görevler');
+  const open = cards.find(card => card.title === '🟡 Açık görevler');
+  assert.notEqual(finished.color, open.color);
+  assert.ok(finished.description.includes(`Görev 1 · **5p** · <@${first}>`));
+  assert.ok(open.description.includes(`Görev 61 · **5p** · <@${second}> ×2`));
+  assert.equal(open.description.split('\n').length, 60);
+  assert.deepEqual(payload.allowedMentions.parse, []);
+  assert.deepEqual(payload.components, []);
+  assert.deepEqual(payload.files, []);
+});
+
+test('a large league retains a complete report in the same message within Discord embed limits', () => {
+  const quests = Array.from({ length: 61 }, (_, index) => ({
+    id: String(index), title: { tr: `Uzun görev ${index + 1} ` + 'z'.repeat(100) }, rewardMode: 'tiers',
     rewardScope: 'shared', tiers: Array(100).fill(1_000_000),
   }));
-  const leaderboard = Array.from({ length: 25 }, () => ({ id: '222222222222222222', points: 1_000_000, status: 'approved' }));
-  const cards = embeds({ quests, leaderboard, completions: [] }).map(embed => embed.toJSON());
-  assert.equal(cards.length, 2);
-  assert.match(cards[0].description, /13 yarışmacı daha/);
-  assert.match(cards[1].description, /Tam görev listesi/);
+  const player = { id: '222222222222222222', name: 'Ece', points: 1_000_000, status: 'approved' };
+  const payload = boardMessage({ quests, leaderboard: [player], completions: [{ questId: '60', userId: player.id }] });
+  const cards = payload.embeds.map(embed => embed.toJSON());
+  assert.match(cards[0].description, /Tam liste mesaj ekinde/);
+  assert.equal(payload.files.length, 1);
+  assert.match(payload.files[0].attachment.toString(), /61\. Uzun görev 61.*Ece/);
   assert.ok(cards.every(card => card.description.length <= 4096));
   assert.ok(cards.reduce((sum, card) =>
     sum + card.title.length + card.description.length + (card.footer?.text.length ?? 0) + (card.author?.name.length ?? 0), 0) <= 6000);

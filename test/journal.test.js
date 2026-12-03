@@ -6,61 +6,23 @@ Object.assign(process.env, {
   DISCORD_TOKEN: 'test', DISCORD_CLIENT_ID: '111111111111111111',
   SERVICE_TOKEN: 't'.repeat(32), BACKEND_URL: 'http://backend.test', SITE_URL: 'https://sanctum.test',
 });
-const { showJournal } = require('../src/services/journal');
 const commands = require('../src/services/commands');
 
-test('the private journal paginates stable quest numbers and opens ranking in place', async () => {
-  const player = { id: '222222222222222222', points: 1500, status: 'approved' };
+test('/hedefler replies once with the full board and no page controls', async t => {
   const snapshot = {
-    leagueName: 'Sanctum 2',
-    quests: Array.from({ length: 61 }, (_, index) => ({
-      id: String(index), title: { tr: `Görev ${index + 1}` }, rewardMode: 'fixed', points: 3,
-      totalLimit: 1, tags: ['drop', 'currency'],
-    })),
-    completions: [{ questId: '0' }],
-    leaderboard: [player],
+    quests: [], completions: [],
+    leaderboard: [{ id: '222222222222222222', points: 1500, status: 'approved' }],
   };
-  const listeners = {};
-  let payload;
-  let filter;
-  const interaction = {
-    user: player,
-    async editReply(reply) {
-      payload = reply;
-      return {
-        createMessageComponentCollector(options) {
-          filter = options.filter;
-          return { on(event, listener) { listeners[event] = listener; } };
-        },
-      };
-    },
-  };
-  await showJournal(interaction, snapshot);
-  const embed = () => payload.embeds[0].toJSON();
-  const button = label => payload.components[0].toJSON().components.find(item => item.label === label);
-  const click = async label => {
-    const selection = { user: player, customId: button(label).custom_id, update: async reply => { payload = reply; } };
-    assert.ok(filter(selection));
-    assert.ok(!filter({ ...selection, user: { id: 'other' } }));
-    await listeners.collect(selection);
-  };
-  assert.equal(embed().author.name, 'Sanctum 2');
-  assert.equal(embed().footer.text, 'Sayfa 1/8 · 61 görev');
-  assert.equal(embed().fields.length, 8);
-  assert.match(embed().fields[0].value, /\*\*3 puan\*\* · Kapandı · Drop · Currency/);
-  assert.equal(button('Önceki').disabled, true);
-  assert.equal(button('Web sitesi').url, 'https://sanctum.test');
-  assert.deepEqual(payload.allowedMentions.parse, []);
-  for (let i = 0; i < 7; i++) await click('Sonraki');
-  assert.equal(embed().fields.at(-1).name, '61. Görev 61');
-  assert.equal(button('Sonraki').disabled, true);
-  await click('Sıralama');
-  assert.equal(embed().title, 'Liderlik tablosu');
-  assert.match(embed().description, /\*\*1\.500 puan\*\*/);
-  await click('Görevler');
-  assert.equal(embed().fields[0].name, '1. Görev 1');
-  listeners.end();
-  assert.deepEqual(payload.components, []);
+  t.mock.method(globalThis, 'fetch', async () => Response.json(snapshot));
+  const replies = [];
+  await commands.get('hedefler').execute({
+    user: { id: '222222222222222222', username: 'Exile' }, guildId: '999999999999999999',
+    async deferReply(options) { assert.equal(options.flags, MessageFlags.Ephemeral); },
+    async editReply(reply) { replies.push(reply); },
+  });
+  assert.equal(replies.length, 1);
+  assert.deepEqual(replies[0].components, []);
+  assert.match(replies[0].embeds[1].toJSON().description, /1\.500 puan/);
 });
 
 test('a rejected service token renders an explicit private error', async t => {

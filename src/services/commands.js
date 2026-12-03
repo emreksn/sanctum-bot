@@ -1,7 +1,7 @@
 const { SlashCommandBuilder, ActionRowBuilder, StringSelectMenuBuilder, ChannelType, EmbedBuilder, MessageFlags } = require('discord.js');
 const { request, errorMessage } = require('./backend');
 const { updateBoard } = require('./board');
-const { showJournal } = require('./journal');
+const { boardMessage } = require('./board-message');
 
 const commands = new Map();
 const base = (name, description) => new SlashCommandBuilder().setName(name).setDescription(description).setDMPermission(false);
@@ -43,7 +43,7 @@ add(base('katıl', 'Lig yarışmacısı olmak için onay isteği gönderir.'), a
   await i.editReply(response.result.status === 'approved' ? 'Zaten onaylı bir yarışmacısın.' : 'Yarışmacı başvurun alındı. Bir Sanctum yöneticisi web sitesinden onaylayacak.');
 });
 add(base('hedefler', 'Görevleri, ödülleri ve liderlik tablosunu gösterir.'), async i => {
-  await showJournal(i, await state(i));
+  await i.editReply(boardMessage(await state(i)));
 });
 add(recipient(position(base('hedef-tamamla', 'Kendin veya başka bir onaylı yarışmacı için görev tamamlar.'))), async i => {
   const s = await state(i); const q = selected(s,i); const user = i.options.getUser('kisi') || i.user;
