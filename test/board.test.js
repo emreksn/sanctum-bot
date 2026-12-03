@@ -73,24 +73,28 @@ test('/tablo pins one board, updates in place and repins a deleted board on the 
   assert.deepEqual([sends, edits, pins, stored.messageId], [2, 2, 2, '2']);
 });
 
-test('closed and open quests show the players who completed them in the same message', () => {
+test('quest numbers stay in order with inline status colors and completer mentions', () => {
   const first = '222222222222222222';
   const second = '333333333333333333';
   const quests = Array.from({ length: 61 }, (_, index) => ({
     id: String(index), title: { tr: `Görev ${index + 1}` }, rewardMode: 'fixed', points: 5,
-    totalLimit: index === 0 ? 1 : null,
+    totalLimit: index === 1 ? 1 : null,
   }));
   const payload = boardMessage({
     quests, leaderboard: [],
-    completions: [{ questId: '0', userId: first }, { questId: '60', userId: second }, { questId: '60', userId: second }],
+    completions: [{ questId: '1', userId: first }, { questId: '60', userId: second }, { questId: '60', userId: second }],
   });
   assert.equal(payload.embeds.length, 1);
-  const fields = payload.embeds[0].toJSON().fields;
-  const finished = fields.find(field => field.name === '🟢 Biten görevler');
-  assert.ok(finished.value.includes(`Görev 1 · **5p** · <@${first}>`));
-  const open = fields.slice(fields.findIndex(field => field.name === '🟡 Açık görevler')).map(field => field.value).join('\n');
-  assert.ok(open.includes(`Görev 61 · **5p** · <@${second}> ×2`));
-  assert.equal(open.split('\n').length, 60);
+  const card = payload.embeds[0].toJSON();
+  assert.deepEqual(card.fields.map(field => field.name), ['Sıralama']);
+  const lines = card.description.split('**Görevler**\n')[1].split('\n');
+  assert.equal(lines.length, 61);
+  assert.deepEqual(lines.slice(0, 3), [
+    '🟡 1. Görev 1 · 5p',
+    `🟢 2. Görev 2 · 5p · <@${first}>`,
+    '🟡 3. Görev 3 · 5p',
+  ]);
+  assert.equal(lines.at(-1), `🟡 61. Görev 61 · 5p · <@${second}> ×2`);
   assert.deepEqual(payload.allowedMentions.parse, []);
   assert.deepEqual(payload.components, []);
   assert.deepEqual(payload.files, []);
@@ -108,6 +112,7 @@ test('a large league retains a complete report in the same message within Discor
   assert.equal(payload.files.length, 1);
   assert.match(payload.files[0].attachment.toString(), /61\. Uzun görev 61.*Ece/);
   assert.equal(cards.length, 1);
+  assert.ok(cards[0].description.length <= 4096);
   assert.ok(cards[0].fields.every(field => field.value.length <= 1024));
   assert.ok(cards.reduce((sum, card) =>
     sum + card.title.length + card.description.length + (card.footer?.text.length ?? 0) + (card.author?.name.length ?? 0)

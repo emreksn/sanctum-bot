@@ -28,8 +28,7 @@ function boardMessage(state) {
       };
     }),
   };
-  const finished = { title: '🟢 Biten görevler', empty: 'Henüz kapanan görev yok.', rows: [] };
-  const open = { title: '🟡 Açık görevler', empty: 'Açık görev yok.', rows: [] };
+  const quests = { title: 'Görevler', empty: 'Bu ligde henüz görev yok.', rows: [] };
 
   for (const [index, quest] of state.quests.entries()) {
     const progress = claims.get(quest.id);
@@ -43,55 +42,47 @@ function boardMessage(state) {
     const count = n => n > 1 ? ` ×${n}` : '';
     const mentions = players.map(([id, n]) => `<@${id}>${count(n)}`);
     const playersText = players.map(([id, n]) => `${inline(names.get(id) || id)}${count(n)}`).join(', ');
-    const group = closed ? finished : open;
-    group.rows.push({
-      text: `\`${index + 1}\` ${escapeMarkdown(title)} · **${points}p**`,
-      full: `${index + 1}. ${title} · ${points}p${playersText ? ` · ${playersText}` : ''}`,
+    const status = closed ? '🟢' : '🟡';
+    quests.rows.push({
+      text: `${status} ${index + 1}. ${escapeMarkdown(title)} · ${points}p`,
+      full: `${status} ${index + 1}. ${title} · ${points}p${playersText ? ` · ${playersText}` : ''}`,
       mentions,
     });
   }
 
-  const sections = [ranking, finished, open];
+  const sections = [ranking, quests];
   const league = state.leagueName || 'Sanctum';
   const summary = `${number.format(state.quests.length)} görev · ${number.format(state.completions.length)} tamamlama`
     + (config.siteUrl ? ` · [Web sitesi](${config.siteUrl})` : '');
   const header = new EmbedBuilder().setColor(0xbda36f).setAuthor({ name: league }).setTitle('Canlı lig tablosu')
-    .setDescription(summary).setFooter({ text: 'Son güncelleme' }).setTimestamp();
+    .setDescription(summary).setFooter({ text: '🟢 Bitti · 🟡 Açık · Son güncelleme' }).setTimestamp();
 
-  // Leave room for the repeated section titles and the overflow note in Discord's 6000-character limit.
-  let room = Math.max(0, 5700 - league.length - summary.length);
-  const baseLength = sections.reduce((total, section) =>
-    total + section.rows.reduce((length, row) => length + row.text.length + 1, 0), 0);
-  let mentionRoom = Math.max(0, room - baseLength);
   let overflow = false;
-
-  for (const section of sections) {
-    let name = section.title;
-    function add(description) {
-      header.addFields({ name, value: description });
-      name = '\u200b';
-    }
-    let part = '';
+  function render(section, limit) {
+    let room = limit;
+    const baseLength = section.rows.reduce((length, row) => length + row.text.length + 1, 0);
+    let mentionRoom = Math.max(0, room - baseLength);
+    const lines = [];
     for (const row of section.rows) {
       if (room < row.text.length + 1) { overflow = true; break; }
       let line = row.text;
       for (const [index, tag] of row.mentions.entries()) {
         const next = (index === 0 ? ' · ' : ' ') + tag;
-        if (next.length > mentionRoom || line.length + next.length > 1024) { overflow = true; break; }
+        if (next.length > mentionRoom) { overflow = true; break; }
         line += next;
         mentionRoom -= next.length;
       }
-      if (part && part.length + line.length + 1 > 1024) { add(part); part = ''; }
-      part += part ? `\n${line}` : line;
+      lines.push(line);
       room -= line.length + 1;
     }
-    if (part) add(part);
-    else add(section.rows.length ? 'Tam liste ekte.' : section.empty);
+    return lines.join('\n') || section.empty;
   }
+  const questText = render(quests, Math.max(0, 4000 - summary.length));
+  header.addFields({ name: ranking.title, value: render(ranking, 1024) });
+  header.setDescription(`${summary}${overflow ? '\nTam liste mesaj ekinde.' : ''}\n**${quests.title}**\n${questText}`);
 
   const files = [];
   if (overflow) {
-    header.setDescription(`${summary}\nTam liste mesaj ekinde.`);
     const report = [league, ...sections.map(section =>
       `${section.title}\n${section.rows.map(row => row.full).join('\n') || section.empty}`)].join('\n\n');
     files.push({ attachment: Buffer.from(report), name: 'sanctum-tablo.txt' });
