@@ -4,6 +4,9 @@ class BackendError extends Error {
   constructor(code, status = 503) { super(code); this.code = code; this.status = status; }
 }
 const messages = {
+  unauthorized: 'Discord botunun servis anahtarı lig sunucusunda doğrulanamadı. Lig yöneticisine haber ver.',
+  backend_unavailable: 'Lig sunucusuna bağlanılamadı. Son durumu web sitesinden kontrol edebilirsin.',
+  discord_unavailable: 'Lig sunucusu Discord üyeliğini doğrulayamadı. Biraz sonra yeniden dene.',
   approval_required: 'Görev tamamlamak için önce web sitesinden yarışmacı onayı almalısın.',
   recipient_not_approved: 'Seçilen kişi onaylı bir yarışmacı değil.',
   admin_required: 'Bu işlem Sanctum uygulama yöneticisi erişimi gerektirir.',
@@ -16,7 +19,7 @@ const messages = {
   invalid_input: 'Alanları kontrol et. Puanlar pozitif olmalı ve ödül listesi artmamalı.',
   rate_limited: 'Çok fazla istek. Bir dakika sonra tekrar dene.',
 };
-function errorMessage(error) { return messages[error.code] || 'Ortak sunucuya ulaşılamadı. İşlem güvenle yeniden denenebilir.'; }
+function errorMessage(error) { return messages[error.code] || 'Komutun sonucu alınamadı. Son durumu web sitesinden kontrol edebilirsin.'; }
 async function request(path, { interaction, method = 'GET', body, key, signal } = {}) {
   const headers = { Authorization: `Bearer ${config.serviceToken}` };
   if (interaction) {

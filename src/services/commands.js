@@ -1,6 +1,7 @@
-const { SlashCommandBuilder, ActionRowBuilder, StringSelectMenuBuilder, ChannelType, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder, ActionRowBuilder, StringSelectMenuBuilder, ChannelType, EmbedBuilder, MessageFlags } = require('discord.js');
 const { request, errorMessage } = require('./backend');
 const { updateBoard } = require('./board');
+const { showJournal } = require('./journal');
 
 const commands = new Map();
 const base = (name, description) => new SlashCommandBuilder().setName(name).setDescription(description).setDMPermission(false);
@@ -8,9 +9,22 @@ const position = b => b.addIntegerOption(o => o.setName('sira').setDescription('
 const recipient = b => b.addUserOption(o => o.setName('kisi').setDescription('Varsayılan sensin. Başka bir yarışmacı da seçebilirsin.'));
 function add(data, execute) {
   commands.set(data.name, { data, async execute(interaction) {
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const replyOptions = { flags: MessageFlags.Ephemeral };
+    try {
+      await interaction.deferReply(replyOptions);
+    } catch (error) {
+      const code = error.code ?? error.cause?.code;
+      if (code !== 'EAI_AGAIN' || Date.now() - interaction.createdTimestamp >= 2500) throw error;
+      await interaction.deferReply(replyOptions);
+    }
     try { await execute(interaction); }
-    catch (error) { console.warn(`[commands] ${data.name}: ${error.code || error.message}`); await interaction.editReply({ content: errorMessage(error), components: [], allowedMentions: { parse: [] } }); }
+    catch (error) {
+      const code = error.code ?? error.message;
+      console.warn(`[commands] ${data.name}: ${code} (HTTP ${error.status ?? '—'})`);
+      const title = code === 'unauthorized' ? 'Botun lig erişimi reddedildi' : 'Komut tamamlanamadı';
+      const embed = new EmbedBuilder().setColor(0x9d5656).setTitle(title).setDescription(errorMessage(error));
+      await interaction.editReply({ content: null, embeds: [embed], components: [], allowedMentions: { parse: [] } });
+    }
   } });
 }
 async function state(i) { return request('/state', { interaction: i }); }
@@ -24,27 +38,12 @@ async function adminState(i) {
   if (!s.me.isAdmin) { const error = new Error('admin_required'); error.code = 'admin_required'; throw error; }
   return s;
 }
-function rewards(q) { return q.rewardMode === 'fixed' ? `${q.points} puan / tamamlama` : `${q.tiers.join(' / ')} puan (${q.rewardScope === 'shared' ? 'ortak' : 'kişi başına'})`; }
-function chunks(lines, max = 1900) {
-  const result = []; let part = '';
-  for (const original of lines) {
-    const line = original.slice(0, max);
-    if (part.length + line.length + 1 > max) { result.push(part); part = ''; }
-    part += `${part ? '\n' : ''}${line}`;
-  }
-  if (part) result.push(part); return result;
-}
 add(base('katıl', 'Lig yarışmacısı olmak için onay isteği gönderir.'), async i => {
   const response = await request('/participation', { interaction: i, method: 'POST' });
   await i.editReply(response.result.status === 'approved' ? 'Zaten onaylı bir yarışmacısın.' : 'Yarışmacı başvurun alındı. Bir Sanctum yöneticisi web sitesinden onaylayacak.');
 });
 add(base('hedefler', 'Görevleri, ödülleri ve liderlik tablosunu gösterir.'), async i => {
-  const s = await state(i);
-  const lines = ['**Görevler**', ...s.quests.map((q,n) => `${n+1}. **${q.title.tr}** — ${rewards(q)} — ${s.completions.filter(c => c.questId === q.id).length} tamamlama`), '', '**Liderlik Tablosu**', ...s.leaderboard.map((p,n) => `${n+1}. <@${p.id}> — **${p.points} puan**${p.status === 'approved' ? '' : ' (aktif değil)'}`)];
-  if (!s.quests.length) lines.splice(1,0,'Yeni sezon görevleri henüz eklenmedi.');
-  const parts = chunks(lines);
-  await i.editReply({ content: parts[0], allowedMentions: { parse: [] } });
-  for (const part of parts.slice(1)) await i.followUp({ content: part, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+  await showJournal(i, await state(i));
 });
 add(recipient(position(base('hedef-tamamla', 'Kendin veya başka bir onaylı yarışmacı için görev tamamlar.'))), async i => {
   const s = await state(i); const q = selected(s,i); const user = i.options.getUser('kisi') || i.user;

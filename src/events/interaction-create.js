@@ -1,4 +1,4 @@
-const { Events } = require('discord.js');
+const { Events, MessageFlags, RESTJSONErrorCodes } = require('discord.js');
 
 module.exports = {
   name: Events.InteractionCreate,
@@ -17,17 +17,31 @@ module.exports = {
     try {
       await command.execute(interaction);
     } catch (error) {
-      console.error(`[interactions] Command failed: ${interaction.commandName}`, error);
+      const code = error.code ?? error.cause?.code;
+      console.error(`[interactions] Command failed: ${interaction.commandName}`, code ?? error.message);
+
+      if (code === RESTJSONErrorCodes.UnknownInteraction) return;
+      if (!interaction.replied && !interaction.deferred &&
+          (code === 'EAI_AGAIN' || Date.now() - interaction.createdTimestamp >= 3000)) return;
 
       const response = {
         content: 'Bu komut çalıştırılırken bir hata oluştu.',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       };
 
-      if (interaction.replied || interaction.deferred) {
-        await interaction.followUp(response);
-      } else {
-        await interaction.reply(response);
+      try {
+        if (interaction.replied) {
+          await interaction.followUp(response);
+        } else if (interaction.deferred) {
+          await interaction.editReply({ content: response.content, components: [] });
+        } else {
+          await interaction.reply(response);
+        }
+      } catch (replyError) {
+        const replyCode = replyError.code ?? replyError.cause?.code;
+        if (replyCode !== RESTJSONErrorCodes.UnknownInteraction) {
+          console.error(`[interactions] Error reply failed: ${interaction.commandName}`, replyCode ?? replyError.message);
+        }
       }
     }
   },
